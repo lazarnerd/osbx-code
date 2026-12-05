@@ -1,0 +1,64 @@
+# Example osbx-compose.yml profile for osbx-code.
+#
+# Composes the minimal osbx-code-base workload kit, the osbx-code-agent mixin,
+# coding harness mixins (Claude Code, Antigravity agy), and Gortex code intelligence.
+#
+# Usage:
+#   osbx compose check
+#   osbx compose plan
+#   osbx compose --arg enroll_token=osbx_enroll_... up -d
+#
+# Override registry/tag or server target via --arg:
+#   osbx compose --arg kits_registry=ghcr.io/lazarnerd/osbx-kits --arg kits_tag=latest \
+#                --arg server_url=http://127.0.0.1:4100 --arg server_host=127.0.0.1 \
+#                --arg server_port=4100 --arg enroll_token=... up -d
+
+args:
+  kits_registry:
+    default: ghcr.io/lazarnerd/osbx-kits
+  kits_tag:
+    default: latest
+  server_url:
+    default: http://127.0.0.1:4100
+  server_host:
+    default: 127.0.0.1
+  server_port:
+    default: "4100"
+  enroll_token:
+    default: ""
+  project_hint:
+    default: osbx-code
+  mcp_port:
+    default: "7420"
+
+# Blind credential slots injected via osbx-secretsd / osbx-proxy.
+# osbx-code never reads or stores raw provider API keys.
+secrets:
+  anthropic:personal:
+    ref: env://ANTHROPIC_API_KEY_PERSONAL
+  anthropic:work:
+    ref: env://ANTHROPIC_API_KEY_WORK
+  gemini:
+    ref: env://GEMINI_API_KEY
+
+sandboxes:
+  dev:
+    image: ubuntu:24.04
+    workspace: .
+    kits:
+      - ./kits/workload/osbx-code-base
+      - source: ./kits/mixins/osbx-code-agent
+        args:
+          server_url: "${server_url}"
+          server_host: "${server_host}"
+          server_port: "${server_port}"
+          enroll_token: "${enroll_token}"
+          project_hint: "${project_hint}"
+          mcp_port: "${mcp_port}"
+      - "${kits_registry}/claude:${kits_tag}"
+      - "${kits_registry}/agy:${kits_tag}"
+      - "${kits_registry}/gortex:${kits_tag}"
+    secrets:
+      - anthropic:personal
+      - anthropic:work
+      - gemini
