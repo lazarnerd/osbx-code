@@ -1,0 +1,15 @@
+schemaVersion: "3"
+kind: workload
+displayName: osbx-code-base
+version: 0.1.0
+description: Minimal Ubuntu 24.04 development workload kit for osbx-code sandboxes
+dockerfile: osbx-code-base.dockerfile
+
+capabilities:
+  - type: com.docker.sandbox/sbx@1
+    name: sbx
+  - type: com.docker.sandbox/resources@1
+    name: resources
+    config:
+      cpu: 4
+      memory: 4G

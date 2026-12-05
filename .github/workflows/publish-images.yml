@@ -1,0 +1,133 @@
+name: Publish Images to GHCR
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/**"
+      - "migrations/**"
+      - "web/**"
+      - "docker/**"
+      - "kits/**"
+      - ".github/workflows/publish-images.yml"
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "Image to build (or 'all' for every image)"
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - osbx-code-server
+          - osbx-code-agent
+          - osbx-code-base
+
+concurrency:
+  group: publish-images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  select-images:
+    name: Select images
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.filter.outputs.matrix }}
+    steps:
+      - name: Build matrix JSON
+        id: filter
+        env:
+          SELECTED: ${{ inputs.image || 'all' }}
+        run: |
+          all='[
+            {
+              "image": "osbx-code-server",
+              "dockerfile": "docker/server.Dockerfile",
+              "license": "Apache-2.0",
+              "description": "osbx-code host control plane, web UI, Project Brains engine, and MCP server"
+            },
+            {
+              "image": "osbx-code-agent",
+              "dockerfile": "kits/mixins/osbx-code-agent/osbx-code-agent.dockerfile",
+              "license": "Apache-2.0",
+              "description": "osbx-code sandbox daemon Kit v3 mixin (CONNECT proxy, Claude Code / agy adapters, PTY, Brain MCP & Gortex bridges)"
+            },
+            {
+              "image": "osbx-code-base",
+              "dockerfile": "kits/workload/osbx-code-base/osbx-code-base.dockerfile",
+              "license": "Apache-2.0",
+              "description": "osbx-code minimal Ubuntu 24.04 + Node 22 development workload Kit v3 image"
+            }
+          ]'
+          if [ "$SELECTED" = "all" ] || [ -z "$SELECTED" ]; then
+            filtered=$(printf '%s' "$all" | jq -c '{include: .}')
+          else
+            filtered=$(printf '%s' "$all" | jq -c --arg img "$SELECTED" '{include: [.[] | select(.image == $img)]}')
+          fi
+          echo "matrix=$filtered" >> "$GITHUB_OUTPUT"
+
+  build-and-push:
+    name: Build image (${{ matrix.image }})
+    needs: select-images
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.select-images.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute lowercase image name
+        id: repo
+        run: |
+          owner_repo=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
+          echo "image=${REGISTRY}/${owner_repo}/${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata (tags & OCI labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.repo.outputs.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=${{ matrix.description }}
+            org.opencontainers.image.licenses=${{ matrix.license }}
+
+      - name: Build and push OCI image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

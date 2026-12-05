@@ -1,0 +1,73 @@
+schemaVersion: "3"
+kind: mixin
+displayName: osbx-code-agent
+version: 0.1.0
+description: Lightweight static sandbox daemon connecting osbx microVMs outbound to osbx-code-server (harnesses, worktrees, PTY, Brain MCP bridge, Gortex integration)
+dockerfile: osbx-code-agent.dockerfile
+
+provides:
+  - osbx-code-agent@0.1.0
+
+args:
+  server_url:
+    description: URL of osbx-code-server reachable via the osbx egress proxy
+    default: http://127.0.0.1:4100
+  server_host:
+    description: Hostname or IP of osbx-code-server allowed by network-policy
+    default: 127.0.0.1
+  server_port:
+    description: Port of osbx-code-server allowed by network-policy
+    default: "4100"
+  enroll_token:
+    description: Optional enrollment token for initial sandbox registration
+    default: ""
+  project_hint:
+    description: Optional project slug or repo hint for automatic project binding
+    default: ""
+  mcp_port:
+    description: Loopback port for the local Brain MCP bridge inside the sandbox
+    default: "7420"
+
+capabilities:
+  - type: com.docker.sandbox/host-mount@1
+    name: state-dir
+    description: Persistent agent credentials, state, and managed git worktrees
+    config:
+      path: /home/agent/.osbx-code
+      mode: "0700"
+  - type: com.docker.sandbox/network-policy@1
+    name: server-egress
+    description: Allow outbound HTTP CONNECT tunnel from sandbox to osbx-code-server
+    config:
+      runtime:
+        allow:
+          - "${{ kit.args.server_host }}:${{ kit.args.server_port }}"
+  - type: com.docker.sandbox/lifecycle@1
+    name: startup
+    description: Start osbx-code-agent daemon on sandbox boot
+    config:
+      startup:
+        - command:
+            - /usr/local/bin/osbx-code-agent-startup
+            - --server-url
+            - "${{ kit.args.server_url }}"
+            - --enroll-token
+            - "${{ kit.args.enroll_token }}"
+            - --project-hint
+            - "${{ kit.args.project_hint }}"
+            - --mcp-port
+            - "${{ kit.args.mcp_port }}"
+          user: "0"
+          background: false
+          env:
+            - HTTP_PROXY
+            - HTTPS_PROXY
+            - NO_PROXY
+            - WORKSPACE_DIR
+            - SANDBOX_NAME
+            - OSBX_CODE_SERVER_URL
+            - OSBX_CODE_ENROLL_TOKEN
+            - OSBX_CODE_PROJECT_HINT
+            - OSBX_CODE_MCP_PORT
+            - OSBX_CODE_PROXY
+          description: Launch osbx-code-agent daemon detached as agent user

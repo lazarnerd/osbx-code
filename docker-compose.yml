@@ -1,0 +1,85 @@
+# Host deployment stack for osbx-code:
+#   - osbx-code-server (Rust Axum control plane + web UI + Brain engine + MCP + FastEmbed)
+#   - postgres (PostgreSQL 17 + pgvector for app state, transcripts, FTS, embeddings, repo cache)
+#   - falkordb (FalkorDB OpenCypher knowledge graph store)
+#
+# Only the webapp HTTP/WS port is published on the host (default 127.0.0.1:4100).
+
+services:
+  osbx-code-server:
+    image: ${OSBX_CODE_IMAGE:-ghcr.io/lazarnerd/osbx-code/osbx-code-server:latest}
+    build:
+      context: .
+      dockerfile: docker/server.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${OSBX_CODE_HOST_BIND:-127.0.0.1}:${OSBX_CODE_PORT:-4100}:4100"
+    environment:
+      - OSBX_CODE_BIND=0.0.0.0:4100
+      - OSBX_CODE_BIND_ADDR=0.0.0.0:4100
+      - DATABASE_URL=postgres://${POSTGRES_USER:-osbx_code}:${POSTGRES_PASSWORD:-osbx_code_dev_password}@postgres:5432/${POSTGRES_DB:-osbx_code}
+      - FALKORDB_URL=redis://falkordb:6379
+      - OSBX_CODE_WEB_DIST=/app/web/dist
+      - OSBX_CODE_STATIC_DIR=/app/web/dist
+      - OSBX_CODE_MIGRATIONS_DIR=/app/migrations
+      - FASTEMBED_CACHE_DIR=${FASTEMBED_CACHE_DIR:-/var/lib/osbx-code/fastembed}
+      - OSBX_CODE_EMBEDDER=${OSBX_CODE_EMBEDDER:-auto}
+      - OSBX_CODE_AUTH_MODE=${OSBX_CODE_AUTH_MODE:-local}
+      - OSBX_CODE_AUTH_TOKEN=${OSBX_CODE_AUTH_TOKEN:-}
+      - OSBX_CODE_LLM_PROVIDER
+      - OSBX_CODE_LLM_BASE_URL
+      - OSBX_CODE_LLM_API_KEY
+      - OSBX_CODE_LLM_MODEL
+      - RUST_LOG=${RUST_LOG:-info,osbx_code_server=info}
+    volumes:
+      - server_data:/var/lib/osbx-code
+    depends_on:
+      postgres:
+        condition: service_healthy
+      falkordb:
+        condition: service_healthy
+    networks:
+      - osbx_code_net
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-osbx_code}"
+      POSTGRES_USER: "${POSTGRES_USER:-osbx_code}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-osbx_code_dev_password}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - osbx_code_net
+
+  falkordb:
+    image: falkordb/falkordb:latest
+    restart: unless-stopped
+    environment:
+      REDIS_ARGS: "--appendonly yes"
+    volumes:
+      - falkordb_data:/var/lib/falkordb/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - osbx_code_net
+
+volumes:
+  server_data:
+  postgres_data:
+  falkordb_data:
+
+networks:
+  osbx_code_net:
+    driver: bridge

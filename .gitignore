@@ -1,0 +1,20 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Frontend dependencies & build outputs
+/web/node_modules/
+/web/dist/
+/web/.vite/
+
+# Local environment & runtime state
+.env
+.env.local
+.env.*.local
+.fastembed_cache/
+*.pid
+*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
