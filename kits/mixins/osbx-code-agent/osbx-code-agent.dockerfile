@@ -49,3 +49,4 @@ FROM scratch AS mixin
 
 COPY --from=builder --chmod=0755 /tmp/osbx-code-agent /usr/local/bin/osbx-code-agent
 COPY --chmod=0755 kits/mixins/osbx-code-agent/startup.sh /usr/local/bin/osbx-code-agent-startup
+COPY kits/mixins/osbx-code-agent/osbx-code-agent.yaml /usr/share/sandbox/kit/osbx-code-agent/kit.yaml

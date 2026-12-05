@@ -46,6 +46,10 @@ export const SettingsView: React.FC = () => {
   const snippetToken = latestToken || '<ENROLLMENT_TOKEN>';
 
   const composeYaml = `args:
+  registry:
+    default: ghcr.io/lazarnerd/osbx-code
+  tag:
+    default: latest
   kits_registry:
     default: ghcr.io/lazarnerd/osbx-kits
   kits_tag:
@@ -74,8 +78,8 @@ sandboxes:
     image: ubuntu:24.04
     workspace: .
     kits:
-      - ./kits/workload/osbx-code-base
-      - source: ./kits/mixins/osbx-code-agent
+      - "\${registry}/osbx-code-base:\${tag}"
+      - source: "\${registry}/osbx-code-agent:\${tag}"
         args:
           server_url: "\${server_url}"
           server_host: "\${server_host}"

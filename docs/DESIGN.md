@@ -67,6 +67,9 @@ flowchart LR
 
 ```text
 osbx-code/
+├── .github/workflows/
+│   ├── ci.yml                         # Rust fmt/clippy/test, Bun typecheck/build, compose checks
+│   └── publish-images.yml             # Builds & pushes server + Kit v3 OCI images to GHCR
 ├── Cargo.toml                         # Rust workspace root
 ├── crates/
 │   ├── osbx-code-proto/               # Shared wire protocol, RPC frames, domain DTOs, MCP/Gortex tunnel types
@@ -80,9 +83,11 @@ osbx-code/
 │   └── workload/
 │       └── osbx-code-base/            # Optional minimal Ubuntu 24.04 dev workload kit
 ├── docker/
-│   └── server.Dockerfile              # Multi-stage build (React static assets + Rust server + pre-baked embedding model)
-├── docker-compose.yml                 # Host deployment: osbx-code-server + postgres (pgvector) + falkordb
-├── osbx-compose.yml                   # Example osbx compose profile (osbx-code-base + agent + claude + agy + gortex)
+│   └── server.Dockerfile              # Multi-stage build (React static assets + Rust server + FastEmbed cache dir)
+├── scripts/
+│   └── build-images.sh                # Local build/push helper for GHCR OCI images
+├── docker-compose.yml                 # Host deployment: ghcr.io/lazarnerd/osbx-code/osbx-code-server + postgres + falkordb
+├── osbx-compose.yml                   # Example osbx compose profile (pulls GHCR kit images)
 └── docs/
     └── DESIGN.md                      # This document
 ```
@@ -308,9 +313,13 @@ Gortex (`zzet/gortex`, already shipped as `kits/mixins/gortex` in `osbx-kits`) r
 
 Three services on an internal Docker bridge network, exposing only the webapp HTTP/WS port on the host (default `127.0.0.1:4100:4100`):
 
-1. **`osbx-code-server`**: Rust Axum server + embedded built React static bundle + pre-baked `fastembed-rs` ONNX model cache. Persistent volume for model/runtime data.
+1. **`osbx-code-server`** (`ghcr.io/lazarnerd/osbx-code/osbx-code-server:latest`): Rust Axum server + built React static bundle + configurable `fastembed-rs` ONNX model cache. Persistent volume for model/runtime data.
 2. **`postgres`** (`pgvector/pgvector:pg17`): Relational state, transcripts, FTS, vector embeddings, cached repo snapshots.
 3. **`falkordb`** (`falkordb/falkordb:latest`): OpenCypher knowledge graphs with AOF/RDB persistence volume.
+
+Published Kit v3 OCI images (built by `.github/workflows/publish-images.yml`):
+- `ghcr.io/lazarnerd/osbx-code/osbx-code-agent:latest` (sandbox daemon mixin)
+- `ghcr.io/lazarnerd/osbx-code/osbx-code-base:latest` (minimal Ubuntu 24.04 + Node 22 dev workload)
 
 ---
 

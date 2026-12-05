@@ -66,8 +66,8 @@ sandboxes:
     image: ubuntu:24.04
     workspace: .
     kits:
-      - ./kits/workload/osbx-code-base
-      - source: ./kits/mixins/osbx-code-agent
+      - ghcr.io/lazarnerd/osbx-code/osbx-code-base:latest
+      - source: ghcr.io/lazarnerd/osbx-code/osbx-code-agent:latest
         args:
           server_url: "${serverUrl}"
           server_host: "${serverHost}"

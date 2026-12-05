@@ -1,19 +1,24 @@
 # Example osbx-compose.yml profile for osbx-code.
 #
-# Composes the minimal osbx-code-base workload kit, the osbx-code-agent mixin,
-# coding harness mixins (Claude Code, Antigravity agy), and Gortex code intelligence.
+# Pulls published Kit v3 OCI images from GHCR by default:
+#   - ghcr.io/lazarnerd/osbx-code/osbx-code-base:latest   (minimal dev workload)
+#   - ghcr.io/lazarnerd/osbx-code/osbx-code-agent:latest  (osbx-code sandbox daemon mixin)
+#   - ghcr.io/lazarnerd/osbx-kits/{claude,agy,gortex}:latest
 #
 # Usage:
 #   osbx compose check
 #   osbx compose plan
 #   osbx compose --arg enroll_token=osbx_enroll_... up -d
 #
-# Override registry/tag or server target via --arg:
-#   osbx compose --arg kits_registry=ghcr.io/lazarnerd/osbx-kits --arg kits_tag=latest \
-#                --arg server_url=http://127.0.0.1:4100 --arg server_host=127.0.0.1 \
-#                --arg server_port=4100 --arg enroll_token=... up -d
+# Test locally built images (`./scripts/build-images.sh --registry localhost/osbx-code --tag 0.1.0`):
+#   osbx compose --arg registry=localhost/osbx-code --arg tag=0.1.0 \
+#                --arg enroll_token=osbx_enroll_... up -d
 
 args:
+  registry:
+    default: ghcr.io/lazarnerd/osbx-code
+  tag:
+    default: latest
   kits_registry:
     default: ghcr.io/lazarnerd/osbx-kits
   kits_tag:
@@ -46,8 +51,8 @@ sandboxes:
     image: ubuntu:24.04
     workspace: .
     kits:
-      - ./kits/workload/osbx-code-base
-      - source: ./kits/mixins/osbx-code-agent
+      - "${registry}/osbx-code-base:${tag}"
+      - source: "${registry}/osbx-code-agent:${tag}"
         args:
           server_url: "${server_url}"
           server_host: "${server_host}"

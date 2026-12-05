@@ -7,10 +7,10 @@
 
 services:
   osbx-code-server:
+    image: ${OSBX_CODE_IMAGE:-ghcr.io/lazarnerd/osbx-code/osbx-code-server:latest}
     build:
       context: .
       dockerfile: docker/server.Dockerfile
-    image: osbx-code-server:local
     restart: unless-stopped
     ports:
       - "${OSBX_CODE_HOST_BIND:-127.0.0.1}:${OSBX_CODE_PORT:-4100}:4100"

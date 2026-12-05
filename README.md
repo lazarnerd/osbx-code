@@ -38,6 +38,9 @@ For the full architecture, wire protocol, and storage specification, see [docs/D
 
 ```text
 osbx-code/
+├── .github/workflows/
+│   ├── ci.yml                           # Rust (fmt/clippy/test), Web (Bun typecheck/build), compose checks
+│   └── publish-images.yml               # Builds & pushes server + Kit v3 OCI images to GHCR
 ├── Cargo.toml                           # Rust workspace root (edition 2024)
 ├── crates/
 │   ├── osbx-code-proto/                 # Shared WS envelopes, REST DTOs, MCP & binary PTY framing
@@ -48,12 +51,32 @@ osbx-code/
 ├── web/                                 # React 19 + TypeScript + Vite + Tailwind v4 frontend
 ├── kits/
 │   ├── mixins/osbx-code-agent/          # Kit v3 mixin (descriptor, musl Dockerfile, startup hook)
-│   └── workload/osbx-code-base/         # Optional minimal Ubuntu 24.04 dev workload kit
+│   └── workload/osbx-code-base/         # Optional minimal Ubuntu 24.04 + Node 22 dev workload kit
 ├── docker/
 │   └── server.Dockerfile                # Multi-stage host image (Bun + Rust + Debian slim)
+├── scripts/
+│   └── build-images.sh                  # Local build/push helper for all 3 OCI images
 ├── docker-compose.yml                   # Host stack: osbx-code-server + postgres + falkordb
-├── osbx-compose.yml                     # Example osbx compose profile
+├── osbx-compose.yml                     # Example osbx compose profile (pulls GHCR images)
 └── docs/DESIGN.md                       # Full architecture & design specification
+```
+
+---
+
+## Published OCI Images (GHCR)
+
+Images are built and published automatically by [.github/workflows/publish-images.yml](.github/workflows/publish-images.yml) on pushes to `main`/`master`, `v*` tags, and manual dispatch (pull requests run build-only validation):
+
+| Image | Dockerfile | Kind |
+|---|---|---|
+| `ghcr.io/lazarnerd/osbx-code/osbx-code-server:latest` | `docker/server.Dockerfile` | Host webapp + Brain engine + MCP server container |
+| `ghcr.io/lazarnerd/osbx-code/osbx-code-agent:latest` | `kits/mixins/osbx-code-agent/osbx-code-agent.dockerfile` | Kit v3 mixin (`osbx-code-agent` static musl daemon) |
+| `ghcr.io/lazarnerd/osbx-code/osbx-code-base:latest` | `kits/workload/osbx-code-base/osbx-code-base.dockerfile` | Kit v3 minimal Ubuntu 24.04 + Node 22 dev workload |
+
+To build all images locally (e.g. for local testing before pushing):
+
+```bash
+./scripts/build-images.sh --registry localhost/osbx-code --tag 0.1.0
 ```
 
 ---
@@ -62,9 +85,13 @@ osbx-code/
 
 ### 1. Host Stack (Docker Compose)
 
-Starts `osbx-code-server` (bound to `127.0.0.1:4100`), PostgreSQL 17 with `pgvector`, and FalkorDB on an internal bridge network:
+Starts `ghcr.io/lazarnerd/osbx-code/osbx-code-server:latest` (bound to `127.0.0.1:4100`), PostgreSQL 17 with `pgvector`, and FalkorDB on an internal bridge network:
 
 ```bash
+# Pull published GHCR image and start
+docker compose pull && docker compose up -d
+
+# Or build locally from source
 docker compose up -d --build
 ```
 
@@ -73,7 +100,7 @@ Open **`http://127.0.0.1:4100`** in your browser. In default `local` auth mode, 
 ### 2. Sandbox Pairing (Kit v3 & `osbx compose`)
 
 1. In the web UI (**Settings / Pairing**), generate an enrollment token (`osbx_enroll_...`).
-2. Validate and inspect the example compose profile (layers `osbx-code-base`, `osbx-code-agent`, `claude`, `agy`, and `gortex` with blind secret slots):
+2. Validate and inspect the example compose profile (pulls `ghcr.io/lazarnerd/osbx-code/{osbx-code-base,osbx-code-agent}:latest` and `ghcr.io/lazarnerd/osbx-kits/{claude,agy,gortex}:latest` with blind secret slots):
 
 ```bash
 osbx kit validate \
@@ -91,13 +118,19 @@ osbx compose \
   --arg enroll_token="osbx_enroll_..." \
   --arg project_hint="osbx-code" \
   up -d
+
+# Or test against locally built images:
+osbx compose \
+  --arg registry=localhost/osbx-code --arg tag=0.1.0 \
+  --arg enroll_token="osbx_enroll_..." \
+  up -d
 ```
 
-To add `osbx-code-agent` to your own existing `osbx-compose.yml`, include the mixin entry:
+To add `osbx-code-agent` to your own existing `osbx-compose.yml`, include the published mixin image:
 
 ```yaml
 kits:
-  - source: ./kits/mixins/osbx-code-agent
+  - source: ghcr.io/lazarnerd/osbx-code/osbx-code-agent:latest
     args:
       server_url: http://127.0.0.1:4100
       server_host: 127.0.0.1
